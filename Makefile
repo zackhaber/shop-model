@@ -13,7 +13,8 @@ LABELS := $(if $(SOURCE),--label org.opencontainers.image.source=$(SOURCE))
 GATE_SPLIT ?= holdout
 
 .PHONY: install lint test validate gate build publish up version ci train register champion ask profile sales kg-version kg-release \
-	kg-load kg-count kg-ask kg-clean kg-check kg-try kg-infer kg-validate
+	kg-load kg-count kg-ask kg-clean kg-check kg-try kg-infer kg-validate \
+	kg-plan kg-accept kg-source kg-propose kg-publish
 
 install:
 	python3 -m pip install -r requirements.txt
@@ -120,8 +121,45 @@ kg-infer:
 kg-validate:
 	shop-intake validate $(if $(BATCH),--batch $(BATCH))
 
+# Session 8, Stage 19: accepting a batch, and publishing a release.
+# What would be accepted from a batch, row by row: make kg-plan BATCH=incoming/harbour-cookware.csv
+kg-plan:
+	shop-supply plan --batch $(BATCH)
+
+# Write the accepted products to kg/. Safe to run again: a product already in kg/ is not added twice.
+kg-accept:
+	shop-supply accept --batch $(BATCH)
+
+# Where each product came from, read from the store: make kg-source, or make kg-source PRODUCT=copper-stock-pot
+PRODUCT ?=
+kg-source:
+	shop-supply source $(if $(PRODUCT),--product $(PRODUCT))
+
+# Ask the language model to propose the fields of each row of a batch. Needs the model; make ci never runs it.
+kg-propose:
+	shop-supply propose --batch $(BATCH)
+
+# Load the checked store into GraphDB, in a named graph for the release. Needs GraphDB; make ci never runs it.
+kg-publish: kg-check
+	shop-supply publish
+
 version:
 	@echo $(VERSION)
 
 # The whole pipeline, in order. make stops at the first command that exits non-zero.
-ci: lint test validate gate kg-check kg-validate build
+ci: lint test validate gate kg-check kg-validate retrieval-index build
+
+# Session 9, Stage 20: rebuild the document snapshot from the checked graph.
+.PHONY: retrieval-index retrieve retrieval-eval
+Q ?= How do I clean the walnut serving board?
+K ?= 3
+SUITE ?= main
+NEURAL ?= 0
+export Q R K SUITE
+R ?= vector
+retrieval-index: kg-check kg-validate
+	shop-retrieve index
+retrieve:
+	shop-retrieve search --query "$$Q" --route "$$R" --k "$$K"
+retrieval-eval:
+	shop-retrieve eval --k "$$K" --suite "$$SUITE" $(if $(filter 1,$(NEURAL)),--neural)
