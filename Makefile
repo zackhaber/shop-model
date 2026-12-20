@@ -147,4 +147,30 @@ version:
 	@echo $(VERSION)
 
 # The whole pipeline, in order. make stops at the first command that exits non-zero.
-ci: lint test validate gate kg-check kg-validate build
+ci: lint test validate gate kg-check kg-validate retrieval-index build
+
+# Session 9, Stage 20: rebuild the document snapshot from the checked graph.
+.PHONY: retrieval-index retrieve retrieval-eval
+Q ?= How do I clean the walnut serving board?
+K ?= 3
+SUITE ?= main
+NEURAL ?= 0
+export Q R K SUITE
+R ?= hybrid
+retrieval-index: kg-check kg-validate
+	shop-graph-retrieve index
+retrieve:
+	shop-graph-retrieve search --query "$$Q" --route "$$R" --k "$$K"
+retrieval-eval:
+	shop-graph-retrieve eval --k "$$K" --suite "$$SUITE" $(if $(filter 1,$(NEURAL)),--neural)
+
+# Stage 21: evidence only (no generation).
+.PHONY: retrieval-verify retrieval-serve
+S ?= product/walnut-serving-board
+P ?= madeOf
+O ?= material/wood
+export S P O
+retrieval-verify:
+	shop-graph-retrieve verify --subject "$$S" --predicate "$$P" --object "$$O"
+retrieval-serve:
+	uvicorn shop_model.retrieval_api:app --host 127.0.0.1 --port 8890

@@ -250,3 +250,57 @@ A release is made by GitHub Actions: when a pull request that raises the version
 into `main`, the run that checked the store tags it and attaches it to a release.
 
 To go back to release 1.0: `git restore --source kg-v1.0 -- kg/`, then `make kg-check`.
+
+## Session 9, Stage 20: document retrieval
+
+Use the Session 09 document as the main walkthrough. Work at the repository root, on a branch from the completed Stage 19 (`kg-v1.1`). The archives are reference end states, not replacements for your Git history. Do not overwrite `.env` or commit generated artefacts. Stage 20 adds `retrieval/`, `src/shop_model/retrieval.py`, `src/shop_model/embedding.py`, `tests/test_retrieval.py` and changes `Makefile`, `pyproject.toml`, `.gitignore` and this README. There are no additional dependencies in the stage.
+
+```bash
+make install
+make kg-check
+make retrieval-index
+make retrieve R=vector K=3 Q='How do I clean the walnut serving board?'
+make retrieve R=dense K=3 Q='How do I clean the walnut serving board?'
+make -s retrieval-eval K=3 > /tmp/s09-main.json
+make -s retrieval-eval K=3 SUITE=challenge > /tmp/s09-challenge.json
+pytest -q tests/test_retrieval.py
+make ci
+```
+
+The reference graph remains release 1.1, with 4,405 triples and fingerprint prefix `68a6dcc532def77d`. The index snapshot contains 24 fictional passages from `retrieval/documents.yaml` (corpus 1.0), graph and corpus fingerprints and the index specification. Both text routes fit their vectors in memory. `R=dense` is eight-dimensional LSA, not a neural embedding model. Evaluation uses the same fixed labels for all routes; do not modify either fixture to improve a result. The Stage 20 default is `vector`; after Stage 21 the same evaluation commands report six routes. No retrieval score threshold is imposed by CI. The generated index is ignored by git.
+
+Optional: with the local Ollama endpoint configured and running, `ollama pull nomic-embed-text`, then `make retrieval-eval NEURAL=1`. `NEURAL=0` or omission does not call Ollama. This route is not required by CI. Record the model digest and the results separately from LSA.
+
+## Session 9, Stage 21: graph-driven evidence
+
+Start from completed Stage 20. Add `retrieval/aliases.yaml`, `src/shop_model/graph_retrieval.py`, `src/shop_model/retrieval_api.py`, `tests/test_graph_retrieval.py` and `docs/adr/0002-retrieval-evidence.md`; update `Makefile`, `pyproject.toml` and the README. Keep the corpus, question sets and graph unchanged. The index target now validates reviewed aliases as well as document metadata. The alias dictionary is constructed at runtime and its fingerprint is returned separately.
+
+```bash
+make install
+make retrieval-index
+make retrieve R=direct Q='How do I clean the walnut serving board?'
+make retrieve R=graph Q='How do I clean the walnut serving board?'
+make retrieve R=hybrid Q='How do I request a return?'
+make -s retrieval-eval K=3 > /tmp/s09-stage21-main.json
+make -s retrieval-eval K=3 SUITE=challenge > /tmp/s09-stage21-challenge.json
+make retrieval-verify S=product/walnut-serving-board P=madeOf O=material/wood
+pytest -q tests/test_retrieval.py tests/test_graph_retrieval.py
+```
+
+The graph route returns `care-board` and `care-wood` with zero and two RDF edges respectively. The hybrid defaults to graph results if there are any, otherwise TF-IDF fallback. Compound recognised intents, ambiguous linking and multiple product anchors are not handled by the graph templates. The structured verifier uses the current checked snapshot and five supported predicates, not arbitrary prose.
+
+For the stale-index exercise, use a temporary branch from a clean working tree. Change one sentence of the returns policy without rebuilding, run `make retrieve Q='How do I request a return?'`, observe the refusal, rebuild and repeat. Restore the original document before returning to the stage branch. A change to a source file under `kg/` becomes visible to retrieval only after rebuilding the graph. Do not reuse a knowledge release tag.
+
+Start the local evidence service only after building the index:
+
+```bash
+make retrieval-serve
+# another terminal on the VM
+curl -s http://127.0.0.1:8890/ready
+curl -s http://127.0.0.1:8890/retrieve -H 'Content-Type: application/json' \
+  -d '{"query":"How do I clean the walnut serving board?","route":"hybrid","k":3}'
+curl -s http://127.0.0.1:8890/verify -H 'Content-Type: application/json' \
+  -d '{"subject":"product/walnut-serving-board","predicate":"madeOf","object":"material/wood"}'
+```
+
+Stop with Ctrl-C. The API listens on loopback, not in the model container. It returns 503 for missing/stale/invalid inputs and 422 for unsupported routes or predicates when the index is ready. It is not a production chatbot. Complete Section 9.2, both evaluations, the verifier and the service exercise, then `make ci` and merge via a reviewed pull request. Read ADR 0002 and retain results for the live session.
