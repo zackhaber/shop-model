@@ -1,13 +1,16 @@
 import logging
 import sys
+
 import pandas as pd
 import pandera.pandas as pa
 from dotenv import load_dotenv
+
 from shop_model.config import data_path, load_config
 from shop_model.logging_setup import setup_logging
 
 logger = logging.getLogger(__name__)
 
+# What a valid file looks like. strict=True rejects any column not listed here.
 SCHEMA = pa.DataFrameSchema(
     {
         "listed_at": pa.Column("datetime64[ns]", coerce=True),
@@ -51,7 +54,6 @@ def main():
             logger.error("%s failed validation:\n%s", path, err.failure_cases.to_string())
         except FileNotFoundError:
             logger.error("%s not found", path)
-
     failed = len(valid) < len(paths)
     if not failed:
         for problem in check_split(valid[paths[0]], valid[paths[1]], config["holdout_start"]):

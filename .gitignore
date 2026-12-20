@@ -7,5 +7,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .hypothesis/
-*.sw*
 kg/build/
+# Session 8, Stage 19: a licence is never committed, and a model's proposals are a working file.
+graphdb.license
+incoming/*.proposed.csv

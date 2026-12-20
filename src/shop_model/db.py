@@ -6,8 +6,8 @@ import psycopg
 logger = logging.getLogger(__name__)
 
 INSERT_SQL = """
-INSERT INTO predictions (price, probability, model_version)
-VALUES (%s, %s, %s)
+    INSERT INTO predictions (price, probability, model_version)
+    VALUES (%s, %s, %s)
 """
 
 
@@ -21,3 +21,4 @@ def save_prediction(price, probability, model_version):
             conn.execute(INSERT_SQL, (price, probability, model_version))
     except psycopg.Error:
         logger.exception("Could not store the prediction")
+
